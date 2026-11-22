@@ -153,7 +153,18 @@ for (const entry of entries) {
   const header = parseHeader(mainSrc);
   const a11y = parseA11y(mainSrc, name);
   const componentName = pascal(name);
-  const props = parseProps(mainSrc, componentName);
+  // The parser is regex-based. Fail the build when it can't read a props interface,
+  // instead of shipping a contract that says the component takes nothing.
+  const requireProps = (comp) => {
+    const p = parseProps(mainSrc, comp);
+    if (!p.length)
+      throw new Error(
+        `registry/${name}: couldn't read ${comp}Props. Declare it as "export interface ${comp}Props {" ` +
+          `(no extends or generics), one field per line ending in ";", closing brace on its own line.`,
+      );
+    return p;
+  };
+  const props = requireProps(componentName);
   const exported = parseExports(mainSrc);
   const extra = exported.components.filter((c) => c !== componentName);
   // Where the installer puts it (each file's `target` below) and the line to import it with.
@@ -177,7 +188,7 @@ for (const entry of entries) {
       props,
       import: importLine,
       types: exported.types,
-      ...(extra.length ? { alsoExports: extra.map((c) => ({ component: c, props: parseProps(mainSrc, c) })) } : {}),
+      ...(extra.length ? { alsoExports: extra.map((c) => ({ component: c, props: requireProps(c) })) } : {}),
       accessibility: a11y,
       docs: `${SITE}/components/${name}`,
     },
@@ -211,7 +222,7 @@ for (const entry of entries) {
     p: props.map(denseField),
     // t: every exported type the props use: unions as strings, interfaces as fields
     t: Object.fromEntries(Object.entries(exported.types).map(([k, v]) => [k, typeof v === "string" ? v : v.map(denseField)])),
-    ...(extra.length ? { x: extra.map((c) => ({ c, p: parseProps(mainSrc, c).map(denseField) })) } : {}),
+    ...(extra.length ? { x: extra.map((c) => ({ c, p: requireProps(c).map(denseField) })) } : {}),
     // a11y: k keyboard, sr screen reader, m motion, h what the host must do
     a: { k: a11y.keyboard, sr: a11y.screenReader, m: a11y.motion, h: a11y.host },
   });
